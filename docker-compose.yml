@@ -1,0 +1,98 @@
+# Multi-environment Ticket App
+#   frontend      React (nginx)     -> http://<IP>:3000   (/, /dev, /prod)
+#   backend-dev   Flask debug       -> http://<IP>:3001
+#   backend-prod  Flask + Gunicorn  -> http://<IP>:3002
+#   mongo         MongoDB           -> internal only (not published)
+# Start: docker compose up -d --build
+
+name: multienv
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: mongo
+    volumes:
+      - mongo-data:/data/db
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - multienv-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  backend-dev:
+    build: ./backend/dev
+    image: multienv/backend-dev:latest
+    container_name: backend-dev
+    env_file:
+      - ./backend/dev/.env
+    ports:
+      - "3001:3001"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - multienv-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3001/api/tickets', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  backend-prod:
+    build: ./backend/prod
+    image: multienv/backend-prod:latest
+    container_name: backend-prod
+    env_file:
+      - ./backend/prod/.env
+    ports:
+      - "3002:3002"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - multienv-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3002/api/tickets', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        REACT_APP_DEV_API_URL: /api/dev
+        REACT_APP_PROD_API_URL: /api/prod
+    image: multienv/frontend:latest
+    container_name: frontend
+    environment:
+      DEV_BACKEND_URL: http://backend-dev:3001
+      PROD_BACKEND_URL: http://backend-prod:3002
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend-dev:
+        condition: service_healthy
+      backend-prod:
+        condition: service_healthy
+    networks:
+      - multienv-net
+    restart: unless-stopped
+
+networks:
+  multienv-net:
+    name: multienv-net
+    driver: bridge
+
+volumes:
+  mongo-data:
+    name: multienv-mongo-data

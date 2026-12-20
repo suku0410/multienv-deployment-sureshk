@@ -1,0 +1,50 @@
+# Filled in at container start from env vars:
+#   ${DEV_BACKEND_URL}  -> http://backend-dev:3001
+#   ${PROD_BACKEND_URL} -> http://backend-prod:3002
+server {
+    listen 3000;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Docker's internal DNS: resolve container names at request time
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # /api/dev/api/tickets -> backend-dev:3001/api/tickets
+    location /api/dev/ {
+        set $dev_backend ${DEV_BACKEND_URL};
+        rewrite ^/api/dev/(.*)$ /$1 break;
+        proxy_pass $dev_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # /api/prod/api/tickets -> backend-prod:3002/api/tickets
+    location /api/prod/ {
+        set $prod_backend ${PROD_BACKEND_URL};
+        rewrite ^/api/prod/(.*)$ /$1 break;
+        proxy_pass $prod_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # JSON error instead of an HTML page when a backend is down
+    error_page 502 503 504 = @backend_down;
+    location @backend_down {
+        default_type application/json;
+        return 503 '{"error":"Backend service unavailable"}';
+    }
+
+    location = /healthz {
+        default_type application/json;
+        return 200 '{"status":"healthy","service":"frontend"}';
+    }
+
+    # React Router: /, /dev, /prod all load index.html
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
