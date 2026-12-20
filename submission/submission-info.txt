@@ -1,4 +1,4 @@
-Student Name: SURESHKUMR K
+Student Name: SURESHKUMAR K
 Repository URL: https://github.com/suku0410/multienv-deployment-sureshk
 Deployment Status: Partial (code and Docker files complete, EC2 deployment pending)
 Access URLs:
