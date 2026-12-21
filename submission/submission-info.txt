@@ -2,10 +2,10 @@ Student Name: SURESHKUMAR K
 Repository URL: https://github.com/suku0410/multienv-deployment-sureshk
 Deployment Status: Working
 Access URLs:
-- Development: http://100.26.253.10/:3000/dev
-- Production: http://100.26.253.10/:3000/prod
-- Frontend: http://100.26.253.10/:3000
+- Development: http://100.26.253.10:3000/dev
+- Production: http://100.26.253.10:3000/prod
+- Frontend: http://100.26.253.10:3000
 Direct backend URLs (for testing):
-- Development backend: http://100.26.253.10/:3001
-- Production backend: http://100.26.253.10/:3002
+- Development backend: http://100.26.253.10:3001
+- Production backend: http://100.26.253.10:3002
 Date of Submission: 21-12-2026
