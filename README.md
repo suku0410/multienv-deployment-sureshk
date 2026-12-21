@@ -139,7 +139,7 @@ ssh -i multienv-key.pem ubuntu@<EC2-PUBLIC-IP>
 | Item | Value |
 |---|---|
 | Cloud / region | AWS, us-east-1 (N. Virginia), subnet in us-east-1e |
-| Instance | `t2.medium` (2 vCPU, 4 GB RAM), Ubuntu 24.04 LTS |
+| Instance | `t2.small` (1 vCPU, 2 GB RAM), Ubuntu 24.04 LTS, name `multienv-server` |
 | Public IP | `100.26.253.10` |
 | VPC | `multienv-vpc`, CIDR `10.0.0.0/16` (custom VPC, not the default) |
 | Subnet | `multienv-subnet` (public) |
@@ -342,7 +342,7 @@ docker compose logs --tail 20
 All screenshots are in `docs/screenshots/`.
 
 ### 12.1 EC2 instance
-![EC2 instance](docs/screenshots/01-EC2-instance.png)
+![EC2 instance](docs/screenshots/01-ec2-instance.png)
 
 ### 12.2 Security group inbound rules
 ![Security group](docs/screenshots/02-security-group.png)
