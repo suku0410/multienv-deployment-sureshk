@@ -40,6 +40,8 @@ docker ps                      # 4 containers, backends and frontend "healthy"
 ```
 Then open `http://<IP>:3000`, `http://<IP>:3000/dev` and `http://<IP>:3000/prod`.
 
+**Live deployment:** http://100.26.253.10:3000 · http://100.26.253.10:3000/dev · http://100.26.253.10:3000/prod
+
 ---
 
 ## 2. Architecture
@@ -132,14 +134,19 @@ chmod 400 multienv-key.pem
 ssh -i multienv-key.pem ubuntu@<EC2-PUBLIC-IP>
 ```
 
-### 4.4 Environment specification
+### 4.4 Environment specification (this deployment)
 
 | Item | Value |
 |---|---|
-| Cloud / region | AWS, e.g. ap-south-1 (Mumbai) |
-| Instance | t3.small, Ubuntu 24.04 LTS |
-| Public IP | `<EC2-PUBLIC-IP>` |
-| Docker / Compose | output of `docker --version` and `docker compose version` |
+| Cloud / region | AWS, us-east-1 (N. Virginia), subnet in us-east-1e |
+| Instance | `t2.medium` (2 vCPU, 4 GB RAM), Ubuntu 24.04 LTS |
+| Public IP | `100.26.253.10` |
+| VPC | `multienv-vpc`, CIDR `10.0.0.0/16` (custom VPC, not the default) |
+| Subnet | `multienv-subnet` (public) |
+| Route table | `multienv-rt`: `10.0.0.0/16 → local`, `0.0.0.0/0 → multienv-gwt` |
+| Internet gateway | `multienv-gwt`, attached to `multienv-vpc` |
+| Security group | Inbound 22, 3000, 3001, 3002 |
+| Containers | `mongo`, `backend-dev`, `backend-prod`, `frontend` on network `multienv-net` |
 
 ---
 
@@ -332,27 +339,45 @@ docker compose logs --tail 20
 
 ## 12. Screenshots and evidence
 
-Screenshots are stored in `docs/screenshots/`.
+All screenshots are in `docs/screenshots/`.
 
-| # | File | What it shows |
-|---|---|---|
-| 1 | `01-ec2-instance.png` | EC2 instance running (type, public IP) |
-| 2 | `02-security-group.png` | Inbound rules 22, 3000, 3001, 3002 |
-| 3 | `03-docker-version.png` | `docker --version` and `docker compose version` |
-| 4 | `04-compose-up.png` | `docker compose up -d --build` completing |
-| 5 | `05-docker-ps.png` | `docker ps` with all containers healthy |
-| 6 | `06-frontend-home.png` | `http://<IP>:3000` |
-| 7 | `07-dev.png` | `http://<IP>:3000/dev` |
-| 8 | `08-prod.png` | `http://<IP>:3000/prod` |
-| 9 | `09-backends.png` | `http://<IP>:3001` and `http://<IP>:3002` |
-| 10 | `10-logs.png` | `docker compose logs --tail 20` |
-| 11 | `11-network.png` | `docker network inspect multienv-net` and the container-to-container `wget` |
-| 12 | `12-verify.png` | `./scripts/verify.sh` showing ALL CHECKS PASSED |
+### 12.1 EC2 instance
+![EC2 instance](docs/screenshots/01-EC2-instance.png)
 
+### 12.2 Security group inbound rules
+![Security group](docs/screenshots/02-security-group.png)
+
+### 12.3 Docker and Docker Compose installed
+![Docker version](docs/screenshots/03-docker-version.png)
+
+### 12.4 `docker compose up -d --build`
+![Compose up](docs/screenshots/04-compose-up.png)
+
+### 12.5 Running containers (`docker ps`)
 ![docker ps](docs/screenshots/05-docker-ps.png)
+
+### 12.6 Frontend home: `http://100.26.253.10:3000`
 ![Frontend home](docs/screenshots/06-frontend-home.png)
+
+### 12.7 Development environment: `http://100.26.253.10:3000/dev`
 ![Dev](docs/screenshots/07-dev.png)
+
+### 12.8 Production environment: `http://100.26.253.10:3000/prod`
 ![Prod](docs/screenshots/08-prod.png)
+
+### 12.9 Backends accessed directly (ports 3001 and 3002)
+![Dev backend](docs/screenshots/09-backends1.png)
+![Prod backend](docs/screenshots/09-backends2.png)
+
+### 12.10 Service logs
+![Logs 1](docs/screenshots/10-logs1.png)
+![Logs 2](docs/screenshots/10-logs2.png)
+
+### 12.11 Network connectivity (Docker network and container-to-container calls)
+![Network 1](docs/screenshots/11-network1.png)
+![Network 2](docs/screenshots/11-network2.png)
+
+### 12.12 Automated verification: ALL CHECKS PASSED (12/12)
 ![Verify](docs/screenshots/12-verify.png)
 
 ---
@@ -373,6 +398,15 @@ Screenshots are stored in `docs/screenshots/`.
 | Browser can't open `http://<EC2-IP>:3000`, but curl on the server works | Security group | Add the inbound rules for 3000–3002 |
 | IP changed after stopping and starting the instance | Normal EC2 behaviour | Use the new IP, or attach an Elastic IP. No rebuild is needed |
 | `npm run build` fails with an ESLint `jest/globals` error | Old ESLint config shipped with react-scripts 5 | Already handled: the Dockerfile sets `DISABLE_ESLINT_PLUGIN=true` |
+
+### Issues faced during this deployment
+
+| # | Problem | Cause | Fix applied |
+|---|---|---|---|
+| 1 | `ssh: connect to host ... port 22: Connection timed out` | The custom VPC's route table `multienv-rt` had only the `10.0.0.0/16 → local` route. There was no route to the internet, so replies never left the VPC. The internet route had been added to a second route table that wasn't associated with the subnet | Added `0.0.0.0/0 → igw-0a6e2149ed46dc9c9 (multienv-gwt)` to `multienv-rt`, the table the subnet uses |
+| 2 | SSH still timed out after the route fix | Security group inbound rule for port 22 didn't allow the client's address | Allowed SSH (22) inbound, plus 3000–3002 for the app |
+| 3 | Public IP changed (54.209.122.6 → 100.26.253.10) | Auto-assigned public IPs change when an instance is replaced or stopped and started | Used the new IP everywhere. An Elastic IP would keep it fixed |
+| 4 | A ticket added on `:3001` didn't show on `:3000/dev` | The React page loads tickets only once, when it opens | Hard refresh (Ctrl+Shift+R). Confirmed the ticket through `/api/dev/api/tickets` |
 
 Debug commands:
 ```bash
